@@ -1,0 +1,646 @@
+# projects/map_data/config.yaml
+# Map Data Project - Tool Configuration
+# This file defines all tools exposed by the map data backend API
+
+name: "map-data"
+version: "1.0"
+description: "Map, Well, Rig, Play, Storage, and Geological Data Tools"
+
+# Project-level settings
+settings:
+  cache_enabled: true
+  cache_ttl: 600
+  logging_level: "INFO"
+  timeout: 30
+
+tools:
+  # ============================================================================
+  # WELLS TOOLS
+  # ============================================================================
+  - id: "get_wells"
+    name: "get_wells"
+    category: "wells"
+    description: "Retrieve wells with optional filtering"
+    long_description: |
+      Retrieves a paginated list of wells from the system. Supports filtering by
+      status, operator, and well type. Useful for discovering available wells,
+      analyzing well portfolios, and planning exploration activities.
+    enabled: true
+    version: "1.0.0"
+    
+    use_cases:
+      - "List all active wells in a region"
+      - "Find wells by specific operator"
+      - "Generate well portfolio reports"
+      - "Identify wells for remediation"
+      - "Search wells by type or status"
+    
+    tags: ["wells", "inventory", "query", "listing"]
+    owner: "data-team"
+    
+    parameters:
+      - name: "skip"
+        type: "integer"
+        description: "Number of records to skip for pagination"
+        required: false
+        default: 0
+        validation:
+          min: 0
+          max: 100000
+        examples: ["0", "100", "500"]
+        help_text: "Use this parameter for pagination. Start at 0 for first page."
+      
+      - name: "limit"
+        type: "integer"
+        description: "Maximum number of records to return per page"
+        required: false
+        default: 100
+        validation:
+          min: 1
+          max: 1000
+        examples: ["10", "50", "100"]
+        help_text: "Limit results for better performance. Recommended: 10-100"
+      
+      - name: "status"
+        type: "string"
+        description: "Filter by well status"
+        required: false
+        validation:
+          enum: ["Active", "Inactive", "Suspended", "Abandoned"]
+        examples: ["Active", "Inactive"]
+        help_text: "Status of the well. Common: Active, Inactive, Suspended, Abandoned"
+        related_fields: ["operator", "wellType"]
+      
+      - name: "operator"
+        type: "string"
+        description: "Filter by operator company name"
+        required: false
+        examples: ["Shell", "ExxonMobil", "BP"]
+        help_text: "The operating company responsible for the well"
+        related_fields: ["status"]
+      
+      - name: "wellType"
+        type: "string"
+        description: "Filter by well type (Production, Injection, Monitoring, Disposal)"
+        required: false
+        validation:
+          enum: ["Production", "Injection", "Monitoring", "Disposal"]
+        examples: ["Production", "Injection"]
+        help_text: "Purpose of the well in the operation"
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/wells"
+      query_params:
+        skip: "skip"
+        limit: "limit"
+        status: "status"
+        operator: "operator"
+        wellType: "wellType"
+    
+    output_description: |
+      Returns a paginated list of well objects with complete information including
+      location, operator, status, and production metrics. Each well includes metadata
+      about its operational history and current state.
+    
+    examples:
+      - description: "Get first 10 active wells"
+        parameters:
+          limit: 10
+          status: "Active"
+        expected_output_description: "List of 10 active wells with full details"
+        use_case: "Initial well discovery"
+        business_value: "Quickly identify active producing wells for analysis"
+      
+      - description: "Get wells by operator with pagination"
+        parameters:
+          operator: "Shell"
+          skip: 0
+          limit: 50
+        expected_output_description: "First 50 wells operated by Shell"
+        use_case: "Portfolio analysis for specific operator"
+        business_value: "Analyze operator's well portfolio for compliance and performance"
+    
+    related_tools: ["get_well_by_id", "get_wells_stats"]
+    dependencies:
+      - name: "database"
+        type: "postgresql"
+        required: true
+        description: "PostgreSQL database for well data storage"
+      - name: "cache"
+        type: "redis"
+        required: false
+        description: "Optional Redis cache for performance"
+        fallback_available: true
+    
+    rate_limit: 100
+    cache_ttl: 300
+    timeout: 30
+    tags: ["wells", "inventory", "query", "filtering", "pagination"]
+
+  - id: "get_well_by_id"
+    name: "get_well_by_id"
+    category: "wells"
+    description: "Get detailed information for a specific well"
+    long_description: |
+      Retrieves comprehensive information for a single well identified by its unique ID.
+      Includes drilling history, production data, operational status, and current
+      maintenance schedule.
+    enabled: true
+    
+    use_cases:
+      - "Retrieve detailed well information for reporting"
+      - "Check well operational status before intervention"
+      - "Access well drilling and completion records"
+      - "Monitor well performance metrics"
+    
+    tags: ["wells", "details", "query", "single-record"]
+    
+    parameters:
+      - name: "well_id"
+        type: "integer"
+        description: "Unique identifier of the well"
+        required: true
+        examples: ["1", "42", "1001"]
+        help_text: "The numeric ID of the well you want to retrieve"
+        depends_on: []
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/wells/{well_id}"
+      path_params:
+        well_id: "well_id"
+    
+    output_description: "Complete well record including all operational metrics"
+    
+    examples:
+      - description: "Get detailed information for well ID 42"
+        parameters:
+          well_id: 42
+        expected_output_description: "Full well object with operational history"
+        use_case: "Well detail view for operational dashboard"
+        business_value: "Provides comprehensive operational data for decision-making"
+    
+    related_tools: ["get_wells", "get_wells_stats"]
+    rate_limit: 300
+    cache_ttl: 600
+    timeout: 15
+
+  - id: "get_wells_stats"
+    name: "get_wells_stats"
+    category: "wells"
+    description: "Get aggregate statistics about wells"
+    long_description: |
+      Returns comprehensive statistics about the well population including counts
+      by status, operator, type, and performance metrics. Useful for executive
+      dashboards and portfolio analysis.
+    enabled: true
+    
+    use_cases:
+      - "Generate executive dashboard metrics"
+      - "Monitor well portfolio health"
+      - "Track status distribution changes over time"
+      - "Analyze operator performance metrics"
+    
+    tags: ["wells", "analytics", "statistics", "metrics"]
+    
+    parameters: []
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/wells/stats"
+    
+    output_description: |
+      Aggregate statistics including total wells, active/inactive counts,
+      breakdown by status and operator, average production rates, and
+      key performance indicators.
+    
+    examples:
+      - description: "Get well population statistics"
+        parameters: {}
+        expected_output_description: "Statistics showing well counts by status and operator"
+        use_case: "Executive dashboard reporting"
+        business_value: "Quick overview of well portfolio health and status"
+    
+    related_tools: ["get_wells"]
+    rate_limit: 50
+    cache_ttl: 900
+    timeout: 30
+
+  # ============================================================================
+  # RIGS TOOLS
+  # ============================================================================
+  - id: "get_rigs"
+    name: "get_rigs"
+    category: "rigs"
+    description: "Retrieve rigs with optional filtering"
+    long_description: |
+      Returns a list of drilling rigs available in the system. Can filter by
+      rig type (Onshore, Offshore) and operational status. Includes capacity
+      and availability information.
+    enabled: true
+    
+    use_cases:
+      - "Discover available drilling rigs for new wells"
+      - "Check rig availability for project planning"
+      - "Analyze rig utilization rates"
+      - "Plan drilling campaigns based on rig capacity"
+    
+    tags: ["rigs", "equipment", "inventory", "planning"]
+    
+    parameters:
+      - name: "skip"
+        type: "integer"
+        description: "Number of records to skip"
+        required: false
+        default: 0
+        validation:
+          min: 0
+      
+      - name: "limit"
+        type: "integer"
+        description: "Maximum records to return"
+        required: false
+        default: 100
+        validation:
+          min: 1
+          max: 1000
+      
+      - name: "rigType"
+        type: "string"
+        description: "Filter by rig type"
+        required: false
+        validation:
+          enum: ["Onshore", "Offshore", "Coiled Tubing"]
+        examples: ["Onshore", "Offshore"]
+        help_text: "Type of drilling rig (Onshore for land, Offshore for sea)"
+      
+      - name: "status"
+        type: "string"
+        description: "Filter by operational status"
+        required: false
+        validation:
+          enum: ["Available", "In Use", "Maintenance", "Idle"]
+        examples: ["Available", "In Use"]
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/rigs"
+      query_params:
+        skip: "skip"
+        limit: "limit"
+        rigType: "rigType"
+        status: "status"
+    
+    output_description: "List of rig records with capacity, location, and availability"
+    
+    examples:
+      - description: "Find available offshore rigs"
+        parameters:
+          rigType: "Offshore"
+          status: "Available"
+          limit: 10
+        expected_output_description: "List of available offshore rigs"
+        use_case: "Rig procurement for new offshore well"
+        business_value: "Quickly identify available resources for new drilling projects"
+    
+    related_tools: ["get_rig_by_id"]
+    rate_limit: 100
+    cache_ttl: 300
+    timeout: 30
+
+  - id: "get_rig_by_id"
+    name: "get_rig_by_id"
+    category: "rigs"
+    description: "Get detailed information for a specific rig"
+    long_description: |
+      Retrieves comprehensive information about a specific drilling rig including
+      specifications, maintenance history, current location, and operational status.
+    enabled: true
+    
+    parameters:
+      - name: "rig_id"
+        type: "integer"
+        description: "Unique identifier of the rig"
+        required: true
+        examples: ["1", "10"]
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/rigs/{rig_id}"
+      path_params:
+        rig_id: "rig_id"
+    
+    output_description: "Complete rig specifications and operational data"
+    related_tools: ["get_rigs"]
+    rate_limit: 300
+    cache_ttl: 600
+
+  # ============================================================================
+  # PLAYS TOOLS
+  # ============================================================================
+  - id: "get_plays"
+    name: "get_plays"
+    category: "plays"
+    description: "Retrieve geological plays with optional filtering"
+    long_description: |
+      Returns geological plays (potential petroleum-bearing formations) with
+      information about formations, production types, and exploration potential.
+      Can filter by geological formation and production type.
+    enabled: true
+    
+    use_cases:
+      - "Evaluate exploration potential of geological formations"
+      - "Analyze production history by play"
+      - "Compare economic metrics between plays"
+      - "Plan exploration drilling in promising formations"
+    
+    tags: ["plays", "geology", "exploration", "formations"]
+    
+    parameters:
+      - name: "skip"
+        type: "integer"
+        description: "Pagination offset"
+        required: false
+        default: 0
+      
+      - name: "limit"
+        type: "integer"
+        description: "Pagination limit"
+        required: false
+        default: 100
+        validation:
+          max: 1000
+      
+      - name: "formation"
+        type: "string"
+        description: "Geological formation name"
+        required: false
+        examples: ["Marcellus", "Bakken", "Eagle Ford"]
+        help_text: "Name of the geological formation/play"
+      
+      - name: "productionType"
+        type: "string"
+        description: "Type of production (Oil or Gas)"
+        required: false
+        validation:
+          enum: ["Oil", "Gas", "Coal Bed Methane"]
+        examples: ["Oil", "Gas"]
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/plays"
+      query_params:
+        skip: "skip"
+        limit: "limit"
+        formation: "formation"
+        productionType: "productionType"
+    
+    output_description: "List of plays with geological and production data"
+    
+    examples:
+      - description: "Get all oil producing plays"
+        parameters:
+          productionType: "Oil"
+          limit: 20
+        expected_output_description: "Oil producing plays with economic data"
+        use_case: "Oil portfolio analysis"
+        business_value: "Identify and compare oil plays for investment decisions"
+    
+    related_tools: ["get_play_by_id"]
+    rate_limit: 100
+    cache_ttl: 600
+    timeout: 30
+
+  - id: "get_play_by_id"
+    name: "get_play_by_id"
+    category: "plays"
+    description: "Get detailed information for a specific play"
+    enabled: true
+    
+    parameters:
+      - name: "play_id"
+        type: "integer"
+        description: "Play identifier"
+        required: true
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/plays/{play_id}"
+      path_params:
+        play_id: "play_id"
+    
+    output_description: "Detailed play information with geological data"
+    related_tools: ["get_plays"]
+    rate_limit: 300
+    cache_ttl: 600
+
+  # ============================================================================
+  # STORAGE TOOLS
+  # ============================================================================
+  - id: "get_storage"
+    name: "get_storage"
+    category: "storage"
+    description: "Retrieve storage facilities"
+    long_description: |
+      Returns information about storage facilities including underground storage,
+      tanks, and reservoirs. Can filter by storage type and current capacity.
+    enabled: true
+    
+    use_cases:
+      - "Monitor storage facility inventory"
+      - "Plan product distribution and storage"
+      - "Track storage capacity utilization"
+      - "Identify available storage options"
+    
+    tags: ["storage", "inventory", "facilities"]
+    
+    parameters:
+      - name: "skip"
+        type: "integer"
+        description: "Pagination offset"
+        required: false
+        default: 0
+      
+      - name: "limit"
+        type: "integer"
+        description: "Pagination limit"
+        required: false
+        default: 100
+      
+      - name: "storageType"
+        type: "string"
+        description: "Type of storage facility"
+        required: false
+        validation:
+          enum: ["Underground", "Tank", "Reservoir"]
+        examples: ["Underground", "Tank"]
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/storage"
+      query_params:
+        skip: "skip"
+        limit: "limit"
+        storageType: "storageType"
+    
+    output_description: "List of storage facilities with capacity and utilization"
+    examples:
+      - description: "Get all underground storage facilities"
+        parameters:
+          storageType: "Underground"
+        expected_output_description: "Underground storage locations and capacity"
+        use_case: "Storage capacity planning"
+        business_value: "Identify storage options for product distribution"
+    
+    related_tools: ["get_storage_by_id"]
+    rate_limit: 100
+    cache_ttl: 600
+
+  - id: "get_storage_by_id"
+    name: "get_storage_by_id"
+    category: "storage"
+    description: "Get detailed information for a specific storage facility"
+    enabled: true
+    
+    parameters:
+      - name: "storage_id"
+        type: "integer"
+        description: "Storage facility identifier"
+        required: true
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/storage/{storage_id}"
+      path_params:
+        storage_id: "storage_id"
+    
+    output_description: "Detailed storage facility information"
+    related_tools: ["get_storage"]
+    rate_limit: 300
+    cache_ttl: 600
+
+  # ============================================================================
+  # GEOLOGICAL TOOLS
+  # ============================================================================
+  - id: "get_geological"
+    name: "get_geological"
+    category: "geological"
+    description: "Retrieve geological data and formations"
+    long_description: |
+      Returns geological and geophysical data including formation information,
+      age, depth, and seismic characteristics. Supports filtering by geological
+      age and formation type.
+    enabled: true
+    
+    use_cases:
+      - "Analyze geological formations for drilling risk assessment"
+      - "Study subsurface characteristics for exploration planning"
+      - "Correlate geological data with production results"
+      - "Plan coring and sampling programs"
+    
+    tags: ["geology", "formations", "geophysics", "subsurface"]
+    
+    parameters:
+      - name: "skip"
+        type: "integer"
+        description: "Pagination offset"
+        required: false
+        default: 0
+      
+      - name: "limit"
+        type: "integer"
+        description: "Pagination limit"
+        required: false
+        default: 100
+      
+      - name: "formation"
+        type: "string"
+        description: "Geological formation name"
+        required: false
+        examples: ["Cretaceous", "Paleocene"]
+      
+      - name: "age"
+        type: "string"
+        description: "Geological age"
+        required: false
+        validation:
+          enum: ["Precambrian", "Paleozoic", "Mesozoic", "Cenozoic"]
+        examples: ["Mesozoic", "Cenozoic"]
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/geological"
+      query_params:
+        skip: "skip"
+        limit: "limit"
+        formation: "formation"
+        age: "age"
+    
+    output_description: "Geological data with formation characteristics and geophysical properties"
+    
+    examples:
+      - description: "Get Mesozoic geological formations"
+        parameters:
+          age: "Mesozoic"
+          limit: 50
+        expected_output_description: "Mesozoic formations with characteristics"
+        use_case: "Subsurface analysis for exploration"
+        business_value: "Support geological risk assessment for drilling decisions"
+    
+    related_tools: ["get_geological_by_id"]
+    rate_limit: 100
+    cache_ttl: 600
+
+  - id: "get_geological_by_id"
+    name: "get_geological_by_id"
+    category: "geological"
+    description: "Get detailed geological information for a specific formation"
+    enabled: true
+    
+    parameters:
+      - name: "geological_id"
+        type: "integer"
+        description: "Geological data identifier"
+        required: true
+    
+    handler:
+      type: "http"
+      method: "GET"
+      path: "/api/v1/geological/{geological_id}"
+      path_params:
+        geological_id: "geological_id"
+    
+    output_description: "Detailed geological formation data"
+    related_tools: ["get_geological"]
+    rate_limit: 300
+    cache_ttl: 600
+
+# Dependencies for this project
+dependencies:
+  - name: "database"
+    type: "postgresql"
+    required: true
+    description: "PostgreSQL database for all data storage"
+  
+  - name: "cache"
+    type: "redis"
+    required: false
+    description: "Redis cache for performance optimization"
+    fallback_available: true
+
+# Health checks
+health_checks:
+  - endpoint: "/api/v1/health"
+    interval: 30
+    timeout: 5

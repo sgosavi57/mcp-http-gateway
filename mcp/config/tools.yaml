@@ -1,0 +1,135 @@
+# mcp/config/tools.yaml
+# Master MCP Tool Registry Configuration
+# Centrally manages all tools from all projects
+
+version: "1.0"
+description: "MCP Tool Registry - Configuration-driven tool management"
+
+# Global settings
+global:
+  connector_timeout: 30
+  retry_attempts: 3
+  cache_ttl: 300
+  log_level: "INFO"
+
+# Project definitions
+projects:
+  - name: "map-data"
+    description: "Map Data Backend - Wells, Rigs, Plays, Storage, Geological"
+    enabled: true
+    config_file: "projects/map_data/config.yaml"
+    base_path: "projects/map_data"
+    
+    # HTTP connector for this project
+    connector_type: "http"
+    connector_config:
+      base_url: "http://localhost:8000"
+      timeout: 30
+      headers:
+        Content-Type: "application/json"
+      
+      # Optional: Authentication
+      auth_type: null  # Can be "bearer", "api_key", etc.
+      auth_config: {}
+
+# Global/built-in tools
+tools:
+  - id: "system_health"
+    name: "system_health"
+    description: "Get system health and status"
+    long_description: |
+      Returns current system health including uptime, active connections,
+      and connector status. Useful for monitoring and diagnostics.
+    category: "system"
+    enabled: true
+    
+    use_cases:
+      - "Monitor system health and availability"
+      - "Check connector status before operations"
+      - "Verify system readiness for critical operations"
+    
+    tags: ["system", "health", "monitoring", "diagnostics"]
+    
+    parameters:
+      - name: "detailed"
+        type: "boolean"
+        description: "Include detailed metrics"
+        required: false
+        default: false
+        help_text: "Set to true for comprehensive health information"
+    
+    handler:
+      type: "builtin"
+      function: "mcp.handlers.builtin.health_check"
+    
+    output_description: "System health status with metrics"
+    
+    examples:
+      - description: "Get basic system health"
+        parameters:
+          detailed: false
+        expected_output_description: "Quick health status"
+        use_case: "System monitoring"
+        business_value: "Quick verification that system is operational"
+      
+      - description: "Get detailed health metrics"
+        parameters:
+          detailed: true
+        expected_output_description: "Detailed health information including connectors"
+        use_case: "Diagnostic troubleshooting"
+        business_value: "Comprehensive system diagnostics for troubleshooting"
+    
+    rate_limit: 1000
+    cache_ttl: 60
+    timeout: 5
+
+# Tool aliases for backwards compatibility
+aliases:
+  get_wells: "get_wells"
+  get_well_by_id: "get_well_by_id"
+  get_wells_stats: "get_wells_stats"
+  get_rigs: "get_rigs"
+  get_rig_by_id: "get_rig_by_id"
+  get_plays: "get_plays"
+  get_play_by_id: "get_play_by_id"
+  get_storage: "get_storage"
+  get_storage_by_id: "get_storage_by_id"
+  get_geological: "get_geological"
+  get_geological_by_id: "get_geological_by_id"
+
+# Tool categories for organization
+categories:
+  wells:
+    description: "Well data and management tools"
+    count: 3
+  rigs:
+    description: "Drilling rig inventory and status"
+    count: 2
+  plays:
+    description: "Geological play and formation analysis"
+    count: 2
+  storage:
+    description: "Storage facility management"
+    count: 2
+  geological:
+    description: "Geological and geophysical data"
+    count: 2
+  system:
+    description: "System and infrastructure tools"
+    count: 1
+
+# Plugin configuration
+plugins:
+  enabled: false
+  plugins: []
+
+# Logging configuration
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  handlers:
+    - type: "console"
+    - type: "file"
+      path: "logs/mcp.log"
+      max_size: 10485760  # 10MB
+      backup_count: 5
